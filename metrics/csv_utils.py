@@ -13,8 +13,6 @@ def update_csv_epoch_info(
     test_accuracy,
     csv_path,
     thresholds,
-    calculate_strength=False,
-    calculate_weighted_clustering=False,
     backbone_alphas=(0.01,),
     calculate_disparity=False,
     disparity_alphas=(0.05,),
@@ -47,8 +45,6 @@ def update_csv_epoch_info(
         epoch,
         thresholds,
         csv_path,
-        calculate_strength,
-        calculate_weighted_clustering,
         backbone_alphas,
         calculate_disparity,
         disparity_alphas,
@@ -211,7 +207,7 @@ def update_csv_strength_info(
                     "neuron_type": neuron_type,
                     "neuron_index": neuron_index,
                     "strength": float(value),
-                    "n_nodes": n_nodes
+                    "n_nodes": n_nodes,
                 }
             )
     df = pd.DataFrame(rows)
@@ -238,7 +234,7 @@ def update_csv_strength_info(
                 ),
                 "std_dev": float(np.std(valid_values)) if len(valid_values) else np.nan,
                 "n_valid": len(valid_values),
-                "n_nodes": len(values)
+                "n_nodes": len(values),
             }
         )
     metrics_df = pd.DataFrame(metrics_rows)
@@ -316,8 +312,8 @@ def update_csv_weighted_clustering_info(
 def update_csv_disparity_info(epoch, partition, keep, disparity_path):
     os.makedirs(disparity_path, exist_ok=True)
     keep = keep.detach().cpu().bool()
-    in_degree = keep.sum(dim=0).numpy()
-    out_degree = keep.sum(dim=1).numpy()
+    in_degree = keep.sum(dim=1).numpy()
+    out_degree = keep.sum(dim=0).numpy()
     n_edges = int(keep.sum().item())
     n_outputs, n_inputs = keep.shape
     n_possible_edges = n_outputs * n_inputs
@@ -372,5 +368,77 @@ def update_csv_disparity_info(epoch, partition, keep, disparity_path):
         metrics_path,
         mode="a" if os.path.isfile(metrics_path) else "w",
         header=not os.path.isfile(metrics_path),
+        index=False,
+    )
+
+
+def update_csv_entropy_info(
+    epoch,
+    partition,
+    entropy_in,
+    entropy_out,
+    entropy_path,
+):
+    os.makedirs(entropy_path, exist_ok=True)
+    values_csv = os.path.join(
+        entropy_path,
+        "entropy_index.csv",
+    )
+    metrics_csv = os.path.join(
+        entropy_path,
+        "entropy_metrics.csv",
+    )
+    entropy_in = np.asarray(entropy_in, dtype=float)
+    entropy_out = np.asarray(entropy_out, dtype=float)
+    rows = []
+    for neuron_type, values in [
+        ("in", entropy_in),
+        ("out", entropy_out),
+    ]:
+        n_nodes = len(values)
+        for neuron_index, value in enumerate(values):
+            rows.append(
+                {
+                    "epoch": epoch,
+                    "partition": partition,
+                    "neuron_type": neuron_type,
+                    "neuron_index": neuron_index,
+                    "entropy": float(value),
+                }
+            )
+    values_df = pd.DataFrame(rows)
+    values_df.to_csv(
+        values_csv,
+        mode="a" if os.path.isfile(values_csv) else "w",
+        header=not os.path.isfile(values_csv),
+        index=False,
+    )
+    metrics_rows = []
+    for neuron_type, values in [
+        ("in", entropy_in),
+        ("out", entropy_out),
+    ]:
+        valid_values = values[np.isfinite(values)]
+        metrics_rows.append(
+            {
+                "epoch": epoch,
+                "partition": partition,
+                "neuron_type": neuron_type,
+                "mean": (float(np.mean(valid_values)) if len(valid_values) else np.nan),
+                "median": (
+                    float(np.median(valid_values)) if len(valid_values) else np.nan
+                ),
+                "std_dev": (
+                    float(np.std(valid_values)) if len(valid_values) else np.nan
+                ),
+                "n_valid": len(valid_values),
+                "n_nodes": len(values),
+            }
+        )
+    metrics_df = pd.DataFrame(metrics_rows)
+    metrics_df.to_csv(
+        metrics_csv,
+        mode="a" if os.path.isfile(metrics_csv) else "w",
+        header=not os.path.isfile(metrics_csv),
         index=False,
     )

@@ -9,6 +9,7 @@ from .csv_utils import (
     update_csv_strength_info,
     update_csv_weighted_clustering_info,
     update_csv_disparity_info,
+    update_csv_entropy_info,
 )
 
 
@@ -131,10 +132,7 @@ def weighted_clustering_index(fc, epoch, clustering_path, partition_number):
     cc_in, cc_out = input_weighted_bipartite_clustering(fc)
     W = fc.weight.detach()
     n_edges = torch.count_nonzero(W).item()
-    n_nodes_by_type = {
-            "in":W.shape[0],
-            "out":W.shape[1]
-            }
+    n_nodes_by_type = {"in": W.shape[0], "out": W.shape[1]}
     for neuron_type, coefficients in [
         ("in", cc_in),
         ("out", cc_out),
@@ -229,6 +227,50 @@ def disparity_filter_index(
     clustering_index(disparity_weight, epoch, 0.5, disparity_path, partition_number)
 
 
+# para la matriz de pesos completa
+def weight_entropy_matrix(W):
+    a = W.detach().abs().double().flatten()
+    tot = a.sum()
+    if a.numel() == 0 or tot <= 0:
+        return float("nan"), float("nan")
+    p = a[a > 0] / tot
+    H = float(-(p * torch.log(p)).sum())
+    return H, H / float(np.log(a.numel()))
+
+
+# para la entropía de cada neurona
+def weight_entropy(W, axis=1):
+    W = W.detach().abs().double()
+    if W.numel() == 0:
+        return np.array([])
+    if axis == 0:
+        W = W.T
+    totals = W.sum(dim=1, keepdim=True)
+    p = torch.where(totals > 0, W / totals.clamp(min=1e-12), torch.zeros_like(W))
+    log_p = torch.zeros_like(p)
+    mask = p > 0
+    log_p[mask] = torch.log(p[mask])
+    H = -(p * log_p).sum(dim=1)
+    n_weights = W.shape[1]
+    if n_weights > 1:
+        H_norm = H / np.log(n_weights)
+    else:
+        H_norm = torch.zeros_like(H)
+    return H_norm.cpu().numpy()
+
+
+def entropy_index(weight, epoch, entropy_path, partition_number):
+    entropy_in = weight_entropy(weight, axis=1)
+    entropy_out = weight_entropy(weight, axis=0)
+    update_csv_entropy_info(
+        epoch,
+        partition_number,
+        entropy_in,
+        entropy_out,
+        entropy_path,
+    )
+
+
 def analyze_partition(weight, epoch, thresholds, csv_path, partition_number):
     weight = weight.detach().cpu()
     for threshold_percentile in thresholds:
@@ -253,8 +295,6 @@ def analyze_all_partitions(
     epoch,
     thresholds,
     csv_path,
-    calculate_strength=False,
-    calculate_weighted_clustering=False,
     backbone_alphas=(0.01,),
     calculate_disparity=False,
     disparity_alphas=(0.05,),
@@ -262,7 +302,11 @@ def analyze_all_partitions(
 ):
     partitions = [layer for layer in model.net if isinstance(layer, nn.Linear)]
     for partition_number, layer in enumerate(partitions, start=1):
-        analyze_partition(layer.weight, epoch, thresholds, csv_path, partition_number)
+        W = layer.weight
+        analyze_partition(W, epoch, thresholds, csv_path, partition_number)
+        strength_index(W, epoch, csv_path, partition_number)
+        weighted_clustering_index(layer, epoch, csv_path, partition_number)
+        entropy_index(W, epoch, csv_path, partition_number)
     if backbone_alphas is not None:
         for alpha in backbone_alphas:
             if not 0 <= alpha <= 1:
@@ -276,24 +320,6 @@ def analyze_all_partitions(
                     backbone_path,
                     partition_number,
                 )
-    if calculate_strength:
-        strength_path = os.path.join(csv_path, "weighted_graph", "strength")
-        for partition_number, layer in enumerate(partitions, start=1):
-            strength_index(
-                layer.weight,
-                epoch,
-                strength_path,
-                partition_number,
-            )
-    if calculate_weighted_clustering:
-        clustering_path = os.path.join(csv_path, "weighted_graph", "clustering")
-        for partition_number, layer in enumerate(partitions, start=1):
-            weighted_clustering_index(
-                layer,
-                epoch,
-                clustering_path,
-                partition_number,
-            )
     if calculate_disparity:
         for alpha in disparity_alphas:
             if not 0 < alpha <= 1:

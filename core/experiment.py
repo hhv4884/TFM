@@ -27,8 +27,6 @@ def run_experiment(
     epochs,
     experiment_name,
     model_id,
-    calculate_strength=False,
-    calculate_weighted_clustering=False,
     backbone_alphas=(0.01,),
     calculate_disparity=False,
     disparity_alphas=(0.05,),
@@ -99,17 +97,10 @@ def run_experiment(
         device,
         epochs,
         thresholds,
-        calculate_strength,
-        calculate_weighted_clustering,
         backbone_alphas,
         calculate_disparity,
         disparity_alphas,
         disparity_both_ends,
     )
-    create_separated_panels(
-        model_path=pdf_model_path,
-        graph_path=csv_path,
-        logs_path=None,
-        epochs=epochs,
-    )
+    #create_separated_panels(model_path=pdf_model_path, graph_path=csv_path, logs_path=None, epochs=epochs,)
     return csv_model_path
