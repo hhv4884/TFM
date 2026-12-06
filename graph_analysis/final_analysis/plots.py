@@ -1,9 +1,7 @@
-
 import os
 import matplotlib.pyplot as plt
 
 from .data_loader import load_metric
-
 
 METRICS = {
     "backbone_by_difficulty": [
@@ -64,7 +62,7 @@ def plot_comparative_panel(
         best_epoch = best_epochs[col]
         epochs = list(
             range(
-                best_epoch,
+                0,
                 best_epoch + window + 1,
             )
         )
@@ -79,18 +77,14 @@ def plot_comparative_panel(
                 epochs=epochs,
             )
             if result is None:
-                ax.set_title(
-                    f"{metric} - {config['label']}\nSin datos"
-                )
+                ax.set_title(f"{metric} - {config['label']}\nSin datos")
                 ax.grid(alpha=0.25)
                 continue
             mean = result["mean"]
             std = result["std"]
             x = mean.index.to_numpy(dtype=int)
             y = mean.to_numpy(dtype=float)
-            deviation = (
-                std.to_numpy(dtype=float) * 0.1
-            )
+            deviation = std.to_numpy(dtype=float) * 0.1
             ax.plot(
                 x,
                 y,
@@ -102,24 +96,23 @@ def plot_comparative_panel(
                 y + deviation,
                 alpha=0.2,
             )
-            ax.axhline(
-                1.0,
-                linestyle="--",
-                linewidth=0.8,
-                color="black",
-                alpha=0.5,
-            )
-            ax.set_title(
-                f"{metric.replace('_', ' ').capitalize()}\n"
-                f"{config['label']}\n"
-                f"Best epoch: {best_epoch}"
-            )
+            ax.axvline(best_epoch, color="black", linestyle=":", linewidth=1.2)
+            ax.set_title(f"{config['label']}\n")
             ax.set_xlabel("Epoch")
-            ax.set_ylabel("Normalized value")
+            if col == 0:
+                ylabel = {
+                    "degree": r"$g_0 / g_{\mathrm{epoch}}$",
+                    "clustering": r"$C_0 / C_{\mathrm{epoch}}$",
+                    "entropy": r"$H_0 / H_{\mathrm{epoch}}$",
+                    "strength": r"$S_0 / S_{\mathrm{epoch}}$",
+                    "weighted_clustering": r"$C_{w,0} / C_{w,\mathrm{epoch}}$",
+                }
+                ax.set_ylabel(ylabel.get(metric, metric))
+            else:
+                ax.set_ylabel("")
             ax.grid(alpha=0.25)
     fig.suptitle(
-        f"{method} | Partition {partition} "
-        f"| Neuron type: {neuron_type}",
+        f"Partition {partition} " f"| Neuron type: {neuron_type}",
         fontsize=15,
     )
     fig.tight_layout()
