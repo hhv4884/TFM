@@ -97,7 +97,10 @@ def plot_comparative_panel(
                 alpha=0.2,
             )
             ax.axvline(best_epoch, color="black", linestyle=":", linewidth=1.2)
-            ax.set_title(f"{config['label']}\n")
+            if row == 0:
+                ax.set_title(f"{config['label']}\n")
+            else:
+                ax.set_title("")
             ax.set_xlabel("Epoch")
             if col == 0:
                 ylabel = {
