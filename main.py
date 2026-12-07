@@ -104,9 +104,9 @@ def experiment():
 
     experiment_roots = {
         "difficulty": [],
-        "backbone": None,
-        "disparity": None,
-        "threshold": None,
+        "backbone": [],
+        "disparity": [],
+        "threshold": [],
     }
 
     for experiment_number, config in enumerate(experiments, start=1):
@@ -141,10 +141,9 @@ def experiment():
         )
         csv_root = os.path.join(model_csv_path, "csv")
         experiment_roots["difficulty"].append(csv_root)
-        if difficulty == 1.0:
-            experiment_roots["backbone"] = csv_root
-            experiment_roots["disparity"] = csv_root
-            experiment_roots["threshold"] = csv_root
+        experiment_roots["backbone"].append(csv_root)
+        experiment_roots["disparity"].append(csv_root)
+        experiment_roots["threshold"].append(csv_root)
     groups = build_experiment_groups(experiment_roots)
     generate_all_comparative_panels(
         experiment_groups=groups,
