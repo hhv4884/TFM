@@ -51,7 +51,13 @@ def plot_comparative_panel(
     output_path,
     window=10,
 ):
-    metrics = METRICS[method]
+    base_method = method
+    for suffix in ("0.3", "0.6", "1.0"):
+        ending = f"_{suffix}"
+        if method.endswith(ending):
+            base_method = method[:-len(ending)]
+            break
+    metrics = METRICS[base_method]
     fig, axes = plt.subplots(
         3,
         3,
