@@ -1,4 +1,3 @@
-
 import os
 
 
@@ -7,9 +6,7 @@ def make_column(label, root, method_folder=None):
         "label": label,
         "data_path": root,
         "method_path": (
-            os.path.join(root, method_folder)
-            if method_folder is not None
-            else None
+            os.path.join(root, method_folder) if method_folder is not None else None
         ),
     }
 
@@ -31,11 +28,11 @@ def build_experiment_groups(experiment_roots):
             make_column(
                 str(difficulty),
                 root,
-                f"disparity_alpha_{0.05:g}_both_ends_True",
+                f"disparity_alpha_{0.1:g}_both_ends_True",
             )
         )
         groups["threshold_by_difficulty"].append(
-            make_column(str(difficulty), root, "threshold_90")
+            make_column(str(difficulty), root, "threshold_50")
         )
         groups["weighted_graph_by_difficulty"].append(
             make_column(str(difficulty), root, "weighted_graph")
