@@ -45,7 +45,7 @@ METRICS = {
 def plot_comparative_panel(
     columns,
     method,
-    partition,
+    partitions,
     neuron_type,
     best_epochs,
     output_path,
@@ -55,12 +55,12 @@ def plot_comparative_panel(
     for suffix in ("0.3", "0.6", "1.0"):
         ending = f"_{suffix}"
         if method.endswith(ending):
-            base_method = method[:-len(ending)]
+            base_method = method[: -len(ending)]
             break
     metrics = METRICS[base_method]
     fig, axes = plt.subplots(
-        3,
-        3,
+        len(metrics),
+        len(metrics),
         figsize=(17, 11),
         squeeze=False,
     )
@@ -74,56 +74,51 @@ def plot_comparative_panel(
         )
         for row, metric in enumerate(metrics):
             ax = axes[row, col]
-            result = load_metric(
-                csv_path=config["data_path"],
-                method_path=config["method_path"],
-                metric=metric,
-                partition=partition,
-                neuron_type=neuron_type,
-                epochs=epochs,
-            )
-            if result is None:
-                ax.set_title(f"{metric} - {config['label']}\nSin datos")
+            for partition in partitions:
+                result = load_metric(
+                    csv_path=config["data_path"],
+                    method_path=config["method_path"],
+                    metric=metric,
+                    partition=partition,
+                    neuron_type=neuron_type,
+                    epochs=epochs,
+                )
+                if result is None:
+                    continue
+                mean = result["mean"]
+                std = result["std"]
+                x = mean.index.to_numpy(dtype=int)
+                y = mean.to_numpy(dtype=float)
+                deviation = std.to_numpy(dtype=float) * 0.1
+                ax.plot(x, y, linewidth=2, label=f"Layer {partition}")
+                ax.fill_between(
+                    x,
+                    y - deviation,
+                    y + deviation,
+                    alpha=0.15,
+                )
+                ax.axvline(best_epoch, color="black", linestyle=":", linewidth=1.2)
+                ax.set_xlabel("Epoch")
+                if col == 0:
+                    ylabel = {
+                        "degree": r"$\frac{M_{\mathrm{epoch}}}{M_0}$",
+                        "clustering": r"$\frac{M_{\mathrm{epoch}}}{M_0}$",
+                        "entropy": r"$\frac{M_{\mathrm{epoch}}}{M_0}$",
+                        "strength": r"$\frac{M_{\mathrm{epoch}}}{M_0}$",
+                        "weighted_clustering": r"$\frac{M_{\mathrm{epoch}}}{M_0}$",}
+                    ax.set_ylabel(ylabel.get(metric, metric))
+                else:
+                    ax.set_ylabel("")
                 ax.grid(alpha=0.25)
-                continue
-            mean = result["mean"]
-            std = result["std"]
-            x = mean.index.to_numpy(dtype=int)
-            y = mean.to_numpy(dtype=float)
-            deviation = std.to_numpy(dtype=float) * 0.1
-            ax.plot(
-                x,
-                y,
-                linewidth=2,
-            )
-            ax.fill_between(
-                x,
-                y - deviation,
-                y + deviation,
-                alpha=0.2,
-            )
-            ax.axvline(best_epoch, color="black", linestyle=":", linewidth=1.2)
-            if row == 0:
-                ax.set_title(f"{config['label']}\n")
-            else:
-                ax.set_title("")
-            ax.set_xlabel("Epoch")
-            if col == 0:
-                ylabel = {
-                    "degree": r"$g_0 / g_{\mathrm{epoch}}$",
-                    "clustering": r"$C_0 / C_{\mathrm{epoch}}$",
-                    "entropy": r"$H_0 / H_{\mathrm{epoch}}$",
-                    "strength": r"$S_0 / S_{\mathrm{epoch}}$",
-                    "weighted_clustering": r"$C_{w,0} / C_{w,\mathrm{epoch}}$",
-                }
-                ax.set_ylabel(ylabel.get(metric, metric))
-            else:
-                ax.set_ylabel("")
-            ax.grid(alpha=0.25)
-    fig.suptitle(
-        f"Partition {partition} " f"| Neuron type: {neuron_type}",
-        fontsize=15,
-    )
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    if handles:
+        fig.legend(
+            handles,
+            labels,
+            loc="upper center",
+            ncol=len(partitions),
+            frameon=False,
+        )
     fig.tight_layout()
     os.makedirs(
         os.path.dirname(output_path),
