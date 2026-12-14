@@ -101,11 +101,12 @@ def plot_comparative_panel(
                 ax.set_xlabel("Epoch")
                 if col == 0:
                     ylabel = {
-                        "degree": r"$\frac{M_{\mathrm{epoch}}}{M_0}$",
-                        "clustering": r"$\frac{M_{\mathrm{epoch}}}{M_0}$",
-                        "entropy": r"$\frac{M_{\mathrm{epoch}}}{M_0}$",
-                        "strength": r"$\frac{M_{\mathrm{epoch}}}{M_0}$",
-                        "weighted_clustering": r"$\frac{M_{\mathrm{epoch}}}{M_0}$",}
+                        "degree": r"$\frac{g_{\mathrm{epoch}}}{g_0}$",
+                        "clustering": r"$\frac{C_{\mathrm{epoch}}}{C_0}$",
+                        "entropy": r"$\frac{H_{\mathrm{epoch}}}{H_0}$",
+                        "strength": r"$\frac{S_{\mathrm{epoch}}}{S_0}$",
+                        "weighted_clustering": r"$\frac{C_{w,\mathrm{epoch}}}{C_{w,0}}$",
+                    }
                     ax.set_ylabel(ylabel.get(metric, metric))
                 else:
                     ax.set_ylabel("")
