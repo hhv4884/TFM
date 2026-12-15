@@ -111,9 +111,9 @@ def plot_comparative_panel(
                 else:
                     ax.set_ylabel("")
                 ax.grid(alpha=0.25)
-    # handles, labels = axes[0, 0].get_legend_handles_labels()
-    #if handles:
-        #fig.legend(handles, labels, loc="upper center", ncol=len(partitions), frameon=False,)
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    if handles:
+        fig.legend(handles, labels, loc="upper center", ncol=len(partitions), frameon=False,)
     fig.tight_layout()
     os.makedirs(
         os.path.dirname(output_path),
