@@ -1,9 +1,7 @@
-import torch
 import os
+import torch
 from core.experiment import run_experiment
-from core.experiment import run_experiment
-from graph_analysis.final_analysis.experiment_config import build_experiment_groups
-from graph_analysis.final_analysis.generator import generate_all_comparative_panels
+from graph_analysis.final_analysis.final_panel import generate_final_panel
 
 
 def experiment():
@@ -19,7 +17,7 @@ def experiment():
     n_redundant = 250
     difficulties = [0.3, 0.6, 1.0]
     experiment_roots = []
-    for experiment_number, difficulty in enumerate(difficulties, start=1):
+    for difficulty in difficulties:
         model_csv_path = run_experiment(
             task=task,
             n_samples=n_samples,
@@ -45,7 +43,6 @@ def experiment():
         )
         csv_root = os.path.join(model_csv_path, "csv")
         experiment_roots.append(csv_root)
-
     generate_final_panel(
         experiment_roots=experiment_roots,
         difficulties=difficulties,

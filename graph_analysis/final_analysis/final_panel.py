@@ -19,10 +19,7 @@ def load_inverse_entropy(csv_path, partition, neuron_type, epochs):
     if not os.path.isfile(path):
         return None
     df = pd.read_csv(path)
-    df = df[
-        (df["partition"] == partition)
-        & (df["neuron_type"] == neuron_type)
-    ]
+    df = df[(df["partition"] == partition) & (df["neuron_type"] == neuron_type)]
     if df.empty:
         return None
     pivot = df.pivot_table(
@@ -41,13 +38,8 @@ def load_inverse_entropy(csv_path, partition, neuron_type, epochs):
         return None
     # (1/H_epoch) / (1/H_0) = H_0 / H_epoch
     normalized = pivot.rdiv(baseline, axis=0)
-    normalized = normalized.replace(
-        [np.inf, -np.inf], np.nan
-    )
-    selected = [
-        epoch for epoch in epochs
-        if epoch in normalized.columns
-    ]
+    normalized = normalized.replace([np.inf, -np.inf], np.nan)
+    selected = [epoch for epoch in epochs if epoch in normalized.columns]
     normalized = normalized[selected]
     return {
         "mean": normalized.mean(axis=0),
@@ -110,7 +102,6 @@ def generate_final_panel(
             "clustering",
             "disparity_alpha_0.05_both_ends_True",
         ),
-
         ("weighted", "strength", None),
         ("weighted", "weighted_clustering", None),
         ("entropy", "entropy", None),
@@ -121,15 +112,12 @@ def generate_final_panel(
         figsize=(19, 27),
         squeeze=False,
     )
-    for col, (csv_path, difficulty) in enumerate(
-        zip(experiment_roots, difficulties)
-    ):
+    for col, (csv_path, difficulty) in enumerate(zip(experiment_roots, difficulties)):
         best_epoch = get_best_epoch(csv_path)
         epochs = list(range(best_epoch + 11))
         ax = axes[0, col]
-        epochs_df = pd.read_csv(
-            os.path.join(csv_path, "epochs_info.csv")
-        )
+        epochs_df = pd.read_csv(os.path.join(csv_path, "epochs_info.csv"))
+        epochs_df = epochs_df[epochs_df["epoch"] <= best_epoch + 10]
         ax.plot(
             epochs_df["epoch"],
             epochs_df["train_loss"],
@@ -149,9 +137,7 @@ def generate_final_panel(
             linewidth=1.2,
         )
         for partition in partitions:
-            for row, (method, metric, folder) in enumerate(
-                methods, start=1
-            ):
+            for row, (method, metric, folder) in enumerate(methods, start=1):
                 ax = axes[row, col]
                 if method == "entropy":
                     result = load_inverse_entropy(
@@ -180,9 +166,7 @@ def generate_final_panel(
                         )
                 else:
                     method_path = (
-                        os.path.join(csv_path, folder)
-                        if folder is not None
-                        else None
+                        os.path.join(csv_path, folder) if folder is not None else None
                     )
                     plot_metric(
                         ax=ax,
