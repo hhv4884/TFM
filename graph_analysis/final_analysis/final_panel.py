@@ -204,15 +204,15 @@ def generate_final_panel(
                     frameon=False,
                 )
     row_labels = [
-        "Train / Validation loss",
-        "Threshold 90 - Degree",
-        "Threshold 90 - Clustering",
-        "Disparity 0.05 - Degree",
-        "Disparity 0.05 - Clustering",
-        "Weighted graph - Strength",
-        "Weighted graph - Bipartite clustering",
-        "Inverse entropy",
-    ]
+    r"Train / Validation loss - $L$",
+    r"Threshold 90 - Degree - $\frac{g_{\mathrm{epoch}}}{g_0}$",
+    r"Threshold 90 - Clustering - $\frac{c_{\mathrm{epoch}}}{c_0}$",
+    r"Disparity 0.05 - Degree - $\frac{g_{\mathrm{epoch}}}{g_0}$",
+    r"Disparity 0.05 - Clustering - $\frac{c_{\mathrm{epoch}}}{c_0}$",
+    r"Weighted graph - Strength - $\frac{s_{\mathrm{epoch}}}{s_0}$",
+    r"Weighted graph - Bipartite clustering - $\frac{c_{\mathrm{epoch}}}{c_0}$",
+    r"Inverse entropy - $\frac{H_0}{H_{\mathrm{epoch}}}$",
+]
     for row, label in enumerate(row_labels):
         axes[row, 0].set_ylabel(label, fontsize=10)
     fig.tight_layout()
