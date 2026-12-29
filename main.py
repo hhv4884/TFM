@@ -1,6 +1,6 @@
 import torch
 import gc
-from core.teachers import (
+from core.teacher import (
     create_teacher,
     get_teacher_configurations,
 )
@@ -153,10 +153,11 @@ def experiment():
     print("=" * 70)
     print("\nGenerando los cuatro paneles de teachers...")
     from graph_analysis.batch_analysis import generate_all_teacher_panels
+
     generate_all_teacher_panels(
-    grouped_experiments=grouped_experiments,
-    output_dir="graph_analysis/results",
-)
+        grouped_experiments=grouped_experiments,
+        output_dir="graph_analysis/results",
+    )
     print("\nTodos los paneles han sido generados.")
 
 
