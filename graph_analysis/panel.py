@@ -158,8 +158,8 @@ def plot_aggregated_result(ax, result, label):
     ax.plot(x, y, linewidth=1.6, label=label)
     ax.fill_between(
         x,
-        y - deviation,
-        y + deviation,
+        y - 0.1 * deviation,
+        y + 0.1 * deviation,
         alpha=0.12,
     )
 
@@ -180,8 +180,8 @@ def plot_loss(ax, csv_paths, epochs, best_epochs):
         ax.plot(x, y, linewidth=1.6, label=name)
         ax.fill_between(
             x,
-            y - deviation,
-            y + deviation,
+            y - 0.1 * deviation,
+            y + 0.1 * deviation,
             alpha=0.12,
         )
     if best_epochs:
