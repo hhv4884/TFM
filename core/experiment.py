@@ -1,23 +1,14 @@
 import os
-import torch
+import torch.nn as nn
 from .models import MLP
-from .datasets import (
-    load_dataset,
-)
-from .train import train_model
+from .train import train_model, evaluate_model
+from metrics.analysis import analyze_pruning_results
 from .utils import create_dimensions_string
-from graph_analysis.graph_analysis import create_separated_panels
 
 
 def run_experiment(
-    task,
-    n_samples,
-    n_classes,
-    n_informative,
-    n_redundant,
-    cluster_std,
-    class_sep,
-    batch_size,
+    train_loader,
+    val_loader,
     input_neurons,
     hidden_layers,
     hidden_neurons,
@@ -31,32 +22,29 @@ def run_experiment(
     calculate_disparity=False,
     disparity_alphas=(0.05,),
     disparity_both_ends=True,
+    n_samples=None,
+    calculate_pruning=True,
+    pruning_percentages=range(0, 100, 5),
+    task_type="regression",
 ):
     if backbone_alphas is not None:
         if isinstance(backbone_alphas, (int, float)):
             backbone_alphas = [backbone_alphas]
         else:
             backbone_alphas = list(backbone_alphas)
-
     if isinstance(disparity_alphas, (int, float)):
         disparity_alphas = [disparity_alphas]
     else:
         disparity_alphas = list(disparity_alphas)
-    dimensions = create_dimensions_string(input_neurons, hidden_neurons, output_neurons)
-    if task == "classification":
-        parameter_name = "class_sep"
-        parameter_value = class_sep
-    elif task == "linear":
-        parameter_name = "cluster_std"
-        parameter_value = cluster_std
-    else:
-        raise ValueError("This is not a registered type of task.")
+    dimensions = create_dimensions_string(
+        input_neurons,
+        hidden_neurons,
+        output_neurons,
+    )
     relative_model_path = os.path.join(
         str(n_samples),
-        task,
+        f"teacher_{task_type}",
         dimensions,
-        parameter_name,
-        str(parameter_value),
         experiment_name,
         f"model_{model_id}",
     )
@@ -71,28 +59,16 @@ def run_experiment(
     os.makedirs(csv_model_path, exist_ok=True)
     os.makedirs(pdf_model_path, exist_ok=True)
     csv_path = os.path.join(csv_model_path, "csv")
-    train_loader, test_loader = load_dataset(
-        task,
-        batch_size,
-        n_samples,
-        input_neurons,
-        n_classes,
-        cluster_std,
-        class_sep,
-        n_informative,
-        n_redundant,
-    )
     model = MLP(
         hidden_layers,
         input_neurons,
         hidden_neurons,
         output_neurons,
-    )
-    model.to(device)
+    ).to(device)
     train_model(
         model,
         train_loader,
-        test_loader,
+        val_loader,
         csv_path,
         device,
         epochs,
@@ -101,6 +77,25 @@ def run_experiment(
         calculate_disparity,
         disparity_alphas,
         disparity_both_ends,
+        task_type,
     )
-    # create_separated_panels(model_path=pdf_model_path, graph_path=csv_path, logs_path=None, epochs=epochs,)
+    if calculate_pruning:
+        if task_type == "regression":
+            criterion = nn.MSELoss()
+        elif task_type == "classification":
+            criterion = nn.CrossEntropyLoss()
+        else:
+            raise ValueError(f"Tarea desconocida: {task_type}")
+        analyze_pruning_results(
+            model=model,
+            val_loader=val_loader,
+            device=device,
+            evaluate_fn=evaluate_model,
+            criterion=criterion,
+            task_type=task_type,
+            csv_path=csv_path,
+            pruning_percentages=pruning_percentages,
+            random_repetitions=3,
+            both_ends=disparity_both_ends,
+        )
     return csv_model_path

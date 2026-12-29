@@ -11,7 +11,7 @@ def normalize_neuron_metrics(data, epochs, value_column):
         aggfunc="mean",
     )
     if 0 not in pivot.columns:
-        raise ValueError("No se encuentra la época 0.")
+        raise ValueError(f"No se encuentra la época 0 en {value_column}.")
     baseline = pivot[0]
     valid = np.isfinite(baseline) & (baseline != 0)
     pivot = pivot.loc[valid]
@@ -31,26 +31,23 @@ def normalize_degree_metrics(data, epochs):
     if data.empty:
         return None
     data = data.copy()
-    data = data.set_index("epoch").sort_index()
-    if 0 not in data.index:
-        raise ValueError("No se encuentra la época 0 en degree.")
-    baseline_values = data.loc[0, "mean"]
-    if isinstance(baseline_values, (np.ndarray, list)):
-        baseline_values = np.asarray(baseline_values)
-    if hasattr(baseline_values, "ndim") and baseline_values.ndim > 0:
-        if len(baseline_values) != 1:
-            raise ValueError(
-                f"Hay varios valores baseline para degree en epoch 0: "
-                f"{baseline_values}"
-            )
-        baseline = float(baseline_values.iloc[0])
-    else:
-        baseline = float(baseline_values)
-    if not np.isfinite(baseline) or baseline == 0:
+    baseline_rows = data.loc[data["epoch"] == 0]
+    if len(baseline_rows) != 1:
+        if baseline_rows.empty:
+            raise ValueError("No se encuentra la época 0 en degree.")
+        raise ValueError(
+            "Se esperaba un único valor baseline para degree en la época 0."
+        )
+    baseline_mean = float(baseline_rows["mean"].iloc[0])
+    baseline_std = float(baseline_rows["std_dev"].iloc[0])
+    if not np.isfinite(baseline_mean) or baseline_mean == 0:
         return None
+    if not np.isfinite(baseline_std) or baseline_std == 0:
+        return None
+    data = data.set_index("epoch").sort_index()
     selected = [epoch for epoch in epochs if epoch in data.index]
     selected_data = data.loc[selected]
     return {
-        "mean": selected_data["mean"] / baseline,
-        "std": selected_data["std_dev"] / abs(baseline),
+        "mean": selected_data["mean"] / baseline_mean,
+        "std": selected_data["std_dev"] / baseline_std,
     }

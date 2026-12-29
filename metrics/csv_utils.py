@@ -9,8 +9,8 @@ def update_csv_epoch_info(
     epoch,
     train_loss,
     train_accuracy,
-    test_loss,
-    test_accuracy,
+    val_loss,
+    val_accuracy,
     csv_path,
     thresholds,
     backbone_alphas=(0.01,),
@@ -28,16 +28,16 @@ def update_csv_epoch_info(
                 "epoch",
                 "train_loss",
                 "train_accuracy",
-                "test_loss",
-                "test_accuracy",
+                "val_loss",
+                "val_accuracy",
             ]
-            first_row_info = [0, train_loss, train_accuracy, test_loss, test_accuracy]
+            first_row_info = [0, train_loss, train_accuracy, val_loss, val_accuracy]
             writer = csv.writer(f)
             writer.writerow(epoch_info_columns)
             writer.writerow(first_row_info)
     else:
         with open(epoch_info, "a", newline="", encoding="utf-8") as f:
-            new_row = [epoch, train_loss, train_accuracy, test_loss, test_accuracy]
+            new_row = [epoch, train_loss, train_accuracy, val_loss, val_accuracy]
             writer = csv.writer(f)
             writer.writerow(new_row)
     analyze_all_partitions(

@@ -5,9 +5,8 @@ from sklearn.preprocessing import StandardScaler
 from torch.utils.data import TensorDataset, DataLoader
 
 
-def load_dataset(
+def generate_synthetic_dataset(
     task,
-    batch_size,
     n_samples,
     n_features,
     n_classes,
@@ -31,22 +30,109 @@ def load_dataset(
             class_sep=class_sep,
             n_informative=n_informative,
             n_redundant=n_redundant,
+            n_repeated=0,
         )
     else:
-        raise ValueError("This is not a registered type of task.")
-    x_train, x_test, y_train, y_test = train_test_split(
-        x, y, test_size=0.2, shuffle=True, stratify=y
+        raise ValueError("Task no registrada.")
+
+    return x, y
+
+
+def generate_teacher_dataset(
+    teacher_model,
+    n_samples,
+    n_features,
+    device,
+    noise_std=0.0,
+):
+    teacher_model.eval()
+    x = torch.randn(
+        n_samples,
+        n_features,
+        device=device,
     )
-    scaler = StandardScaler()
-    x_train = scaler.fit_transform(x_train)
-    x_test = scaler.transform(x_test)
-    x_train = torch.FloatTensor(x_train)
-    x_test = torch.Tensor(x_test)
-    # crossentropyloss() espera torch.long {0, 1}
-    y_train = torch.tensor(y_train, dtype=torch.long)
-    y_test = torch.tensor(y_test, dtype=torch.long)
+    with torch.no_grad():
+        outputs = teacher_model(x)
+    mean = outputs.mean(dim=0, keepdim=True)
+    std = outputs.std(dim=0, keepdim=True, unbiased=False)
+    std = torch.where(std < 1e-8, torch.ones_like(std), std)
+    y = (outputs - mean) / std
+    if noise_std > 0:
+        y = y + torch.randn_like(y) * noise_std
+
+    return x.cpu().numpy(), y.cpu().numpy()
+
+
+def load_dataset(
+    task,
+    batch_size,
+    n_samples,
+    n_features,
+    n_classes,
+    cluster_std,
+    class_sep,
+    n_informative,
+    n_redundant,
+    task_type="regression",
+    teacher_model=None,
+    device="cpu",
+    noise_std=0.0,
+):
+    if task_type == "classification":
+        x, y = generate_synthetic_dataset(
+            task,
+            n_samples,
+            n_features,
+            n_classes,
+            cluster_std,
+            class_sep,
+            n_informative,
+            n_redundant,
+        )
+    elif task_type == "regression":
+        if teacher_model is None:
+            raise ValueError("Se necesita teacher_model para task_type='regression'.")
+        x, y = generate_teacher_dataset(
+            teacher_model,
+            n_samples,
+            n_features,
+            device,
+            noise_std,
+        )
+    else:
+        raise ValueError(f"Origen de dataset desconocido: {task_type}")
+    stratify = y if task_type == "classification" else None
+    x_train, x_val, y_train, y_val = train_test_split(
+        x,
+        y,
+        test_size=0.20,
+        shuffle=True,
+        stratify=stratify,
+    )
+    if task_type == "classification":
+        scaler = StandardScaler()
+        x_train = scaler.fit_transform(x_train)
+        x_val = scaler.transform(x_val)
+    else:
+        scaler = None
+    x_train = torch.tensor(x_train, dtype=torch.float32)
+    x_val = torch.tensor(x_val, dtype=torch.float32)
+    if task_type == "classification":
+        y_train = torch.tensor(y_train, dtype=torch.long)
+        y_val = torch.tensor(y_val, dtype=torch.long)
+    else:
+        y_train = torch.tensor(y_train, dtype=torch.float32)
+        y_val = torch.tensor(y_val, dtype=torch.float32)
     train_dataset = TensorDataset(x_train, y_train)
-    test_dataset = TensorDataset(x_test, y_test)
-    train_loader = DataLoader(train_dataset, batch_size, True)
-    test_loader = DataLoader(test_dataset, batch_size, False)
-    return train_loader, test_loader
+    val_dataset = TensorDataset(x_val, y_val)
+    train_loader = DataLoader(
+        train_dataset,
+        batch_size=batch_size,
+        shuffle=True,
+    )
+    val_loader = DataLoader(
+        val_dataset,
+        batch_size=batch_size,
+        shuffle=False,
+    )
+    return train_loader, val_loader, scaler

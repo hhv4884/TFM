@@ -1,9 +1,17 @@
+import torch
 import torch.nn as nn
+import numpy as np
 from collections import OrderedDict
 
 
 class MLP(nn.Module):
-    def __init__(self, layer_number, input_neurons, hidden_neurons, output_neurons):
+    def __init__(
+        self,
+        layer_number,
+        input_neurons,
+        hidden_neurons,
+        output_neurons,
+    ):
         super(MLP, self).__init__()
         if layer_number < 1:
             raise ValueError("layer_number debe ser >= 1")
@@ -11,8 +19,6 @@ class MLP(nn.Module):
             raise ValueError(
                 "hidden_neurons debe tener una entrada por cada capa oculta"
             )
-        if output_neurons < 2:
-            raise ValueError("output_neurons debe ser >= 2")
         capas_dict = OrderedDict()
         capas_dict["input_layer"] = nn.Linear(input_neurons, hidden_neurons[0])
         capas_dict["activation_layer_0"] = nn.Tanh()
