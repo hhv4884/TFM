@@ -1,5 +1,5 @@
 import os
-from .final_panel import generate_teacher_panel
+from .panel import generate_teacher_panel
 
 
 def generate_all_teacher_panels(
