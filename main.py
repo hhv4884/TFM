@@ -36,9 +36,9 @@ def experiment():
     batch_size = 128
     epochs = 200
     noise_std = 0.0
-    teachers_number = 1
-    datasets_number = 1
-    students_number = 1
+    teachers_number = 3
+    datasets_number = 3
+    students_number = 3
     student_hidden_neurons = [100]
     student_hidden_layers = len(student_hidden_neurons)
     student_name = "student_100_100_10"
