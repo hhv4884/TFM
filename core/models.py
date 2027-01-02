@@ -59,3 +59,26 @@ class MLP(nn.Module):
             bias_text = f"L{origin_layer}_{i}"
             biaslist[bias_text] = tensor[i].item()
         return biaslist, bias_len
+
+    def threshold_weight_forward(self, x, masks, bias_masks=None):
+        linear_index = 0
+        for layer in self.net:
+            if isinstance(layer, nn.Linear):
+                weight = layer.weight.detach()
+                bias = layer.bias.detach() if layer.bias is not None else None
+                mask = masks[linear_index].to(
+                    device=weight.device,
+                    dtype=weight.dtype,
+                )
+                weight = weight * mask
+                if bias is not None and bias_masks is not None:
+                    bias_mask = bias_masks[linear_index].to(
+                        device=bias.device,
+                        dtype=bias.dtype,
+                    )
+                    bias = bias * bias_mask
+                x = nn.functional.linear(x, weight, bias)
+                linear_index += 1
+            else:
+                x = layer(x)
+        return x

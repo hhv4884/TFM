@@ -4,7 +4,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from .data_loader import load_metric
 
-PARTITIONS = (1, 2)
+PARTITIONS = (1,)
 NEURON_TYPE = "in"
 
 
@@ -249,8 +249,8 @@ def plot_pruning(ax, csv_paths):
     if data is None or data.empty:
         return
     methods = [
+        ("smallest", "Smallest"),
         ("random", "Random"),
-        ("magnitude", "Magnitude"),
         ("disparity", "Disparity"),
     ]
     for method, label in methods:

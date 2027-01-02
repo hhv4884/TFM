@@ -273,8 +273,8 @@ def entropy_index(weight, epoch, entropy_path, partition_number):
     )
 
 
-def disparity_edge_scores(fc1, both_ends=True):
-    W = fc1.weight.detach().abs().double()
+def calculate_disparity_edge_scores(layer, both_ends=True):
+    W = layer.weight.detach().abs().double()
 
     def p_values(dim):
         k = W.shape[dim]
@@ -286,186 +286,90 @@ def disparity_edge_scores(fc1, both_ends=True):
         )
         return (1 - p).clamp(min=0).pow(k - 1)
 
-    p_row = p_values(1)
+    scores = p_values(1)
     if both_ends:
-        p_col = p_values(0)
-        scores = torch.minimum(p_row, p_col)
-    else:
-        scores = p_row
-    return scores
+        scores = torch.minimum(scores, p_values(0))
+    return scores.reshape(-1)
 
 
-def calculate_disparity_scores(model, both_ends=True):
+# cada porcentaje se aplica por capa, no en la red global
+def build_pruning_order(model, method, both_ends=True):
     layers = get_linear_layers(model)
-    return [
-        disparity_edge_scores(layer, both_ends=both_ends).reshape(-1)
-        for layer in layers
-    ]
-
-
-def disparity_pruning_masks(layers, disparity_scores, target_pruning):
-    if not 0 <= target_pruning <= 100:
-        raise ValueError("target_pruning debe estar entre 0 y 100.")
-    if len(layers) != len(disparity_scores):
-        raise ValueError("Los scores no coinciden con las capas lineales.")
-    total_weights = sum(layer.weight.numel() for layer in layers)
-    n_remove = round(total_weights * target_pruning / 100)
-    all_scores = torch.cat(disparity_scores)
-    sorted_indices = torch.argsort(all_scores, descending=True)
-    keep_flat = torch.ones(
-        total_weights,
-        dtype=torch.bool,
-        device=all_scores.device,
-    )
-    if n_remove > 0:
-        keep_flat[sorted_indices[:n_remove]] = False
-    masks = []
-    offset = 0
+    orders = []
     for layer in layers:
-        n_weights = layer.weight.numel()
-        mask = keep_flat[offset : offset + n_weights].reshape_as(layer.weight)
-        masks.append(mask.to(layer.weight.device))
-        offset += n_weights
-    remaining_weights = sum(mask.sum().item() for mask in masks)
-    actual_pruning = 100 * (1 - remaining_weights / total_weights)
-    return masks, actual_pruning
+        if method == "smallest":
+            values = layer.weight.detach().abs().reshape(-1)
+            order = torch.argsort(values, descending=False)
+        elif method == "disparity":
+            scores = calculate_disparity_edge_scores(
+                layer,
+                both_ends=both_ends,
+            )
+            order = torch.argsort(scores, descending=True)
+        else:
+            raise ValueError(f"Método desconocido: {method}")
+        orders.append(order)
+    return orders
 
 
-def pruning(
-    model,
-    pruning_type,
-    target_pruning,
-    both_ends=True,
-    disparity_scores=None,
-):
-    if not 0 <= target_pruning <= 100:
-        raise ValueError("target_pruning debe estar entre 0 y 100.")
-    layers = get_linear_layers(model)
-    total_weights = sum(layer.weight.numel() for layer in layers)
-    n_remove = round(total_weights * target_pruning / 100)
-    if pruning_type == "random":
-        permutation = torch.randperm(total_weights)
-        keep_flat = torch.ones(total_weights, dtype=torch.bool)
-        keep_flat[permutation[:n_remove]] = False
-        masks = []
-        offset = 0
-        for layer in layers:
-            n_weights = layer.weight.numel()
-            mask = keep_flat[offset : offset + n_weights].reshape_as(layer.weight)
-            masks.append(mask.to(layer.weight.device))
-            offset += n_weights
-    elif pruning_type == "magnitude":
-        all_weights = torch.cat(
-            [layer.weight.detach().abs().reshape(-1) for layer in layers]
-        )
+def build_pruning_masks(layers, orders, n_remove):
+    masks = []
+    for layer, order, n_remove_layer in zip(
+        layers,
+        orders,
+        n_remove,
+    ):
+        total_weights = layer.weight.numel()
         keep_flat = torch.ones(
             total_weights,
             dtype=torch.bool,
-            device=all_weights.device,
+            device=layer.weight.device,
         )
-        if n_remove > 0:
-            smallest_indices = torch.argsort(all_weights)[:n_remove]
-            keep_flat[smallest_indices] = False
-        masks = []
-        offset = 0
-        for layer in layers:
-            n_weights = layer.weight.numel()
-            mask = keep_flat[offset : offset + n_weights].reshape_as(layer.weight)
-            masks.append(mask)
-            offset += n_weights
-    elif pruning_type == "disparity":
-        if disparity_scores is None:
-            raise ValueError("Se deben proporcionar disparity_scores precalculados.")
-        masks, actual_pruning = disparity_pruning_masks(
-            layers=layers,
-            disparity_scores=disparity_scores,
-            target_pruning=target_pruning,
-        )
-        return masks, None, actual_pruning
-    else:
-        raise ValueError(f"Tipo de pruning desconocido: {pruning_type}")
-    remaining_weights = sum(mask.sum().item() for mask in masks)
-    actual_pruning = 100 * (1 - remaining_weights / total_weights)
-    return masks, None, actual_pruning
+        if n_remove_layer > 0:
+            keep_flat[order[:n_remove_layer]] = False
+        mask = keep_flat.reshape_as(layer.weight)
+        masks.append(mask)
+    return masks
 
 
-def pruning_index(
+def evaluate_pruned_model(
     model,
-    masks,
-    val_loader,
-    device,
-    evaluate_fn,
+    loader,
     criterion,
+    device,
     task_type,
-    csv_path,
-    pruning_type,
-    target_pruning,
-    actual_pruning,
-    original_val_loss=None,
+    masks,
 ):
-    layers = get_linear_layers(model)
-    if len(layers) != len(masks):
-        raise ValueError("El número de máscaras no coincide con las capas lineales.")
-    for layer, mask in zip(layers, masks):
-        if layer.weight.shape != mask.shape:
-            raise ValueError(
-                "La forma de una máscara no coincide con su matriz de pesos."
+    model.eval()
+    total_loss = 0.0
+    total_correct = 0
+    total_samples = 0
+    with torch.no_grad():
+        for x, y in loader:
+            x = x.to(device)
+            y = y.to(device)
+            if task_type == "classification":
+                y = y.long().view(-1)
+            elif task_type == "regression":
+                y = y.float()
+            else:
+                raise ValueError(f"Tarea desconocida: {task_type}")
+            outputs = model.threshold_weight_forward(
+                x,
+                masks,
             )
-    if original_val_loss is None:
-        original_val_loss, _ = evaluate_fn(
-            model, val_loader, criterion, device, task_type
-        )
-    original_weights = [layer.weight.detach().clone() for layer in layers]
-    n_removed = sum(mask.numel() - mask.sum().item() for mask in masks)
-    try:
-        with torch.no_grad():
-            for layer, mask in zip(layers, masks):
-                layer.weight.mul_(
-                    mask.to(
-                        device=layer.weight.device,
-                        dtype=layer.weight.dtype,
-                    )
-                )
-        pruned_val_loss, _ = evaluate_fn(
-            model, val_loader, criterion, device, task_type
-        )
-    finally:
-        with torch.no_grad():
-            for layer, original_weight in zip(layers, original_weights):
-                layer.weight.copy_(original_weight)
-    loss_increase = pruned_val_loss - original_val_loss
-    os.makedirs(csv_path, exist_ok=True)
-    pruning_csv = os.path.join(csv_path, "pruning_results.csv")
-    columns = [
-        "method",
-        "target_pruning",
-        "actual_pruning",
-        "n_removed",
-        "original_val_loss",
-        "pruned_val_loss",
-        "loss_increase",
-    ]
-    row = {
-        "method": pruning_type,
-        "target_pruning": target_pruning,
-        "actual_pruning": actual_pruning,
-        "n_removed": n_removed,
-        "original_val_loss": original_val_loss,
-        "pruned_val_loss": pruned_val_loss,
-        "loss_increase": loss_increase,
-    }
-    file_exists = os.path.exists(pruning_csv)
-    with open(
-        pruning_csv,
-        "a",
-        newline="",
-        encoding="utf-8",
-    ) as f:
-        writer = csv.DictWriter(f, fieldnames=columns)
-        if not file_exists:
-            writer.writeheader()
-        writer.writerow(row)
-    return pruned_val_loss, loss_increase
+            loss = criterion(outputs, y)
+            batch_size = y.size(0)
+            total_loss += loss.item() * batch_size
+            total_samples += batch_size
+            if task_type == "classification":
+                total_correct += (outputs.argmax(dim=1) == y).sum().item()
+    average_loss = total_loss / total_samples
+    if task_type == "classification":
+        metric = 100.0 * total_correct / total_samples
+    else:
+        metric = None
+    return average_loss, metric
 
 
 def analyze_pruning_results(
@@ -480,45 +384,111 @@ def analyze_pruning_results(
     random_repetitions=3,
     both_ends=True,
 ):
-    original_val_loss, _ = evaluate_fn(
+    layers = get_linear_layers(model)
+    total_weights = sum(layer.weight.numel() for layer in layers)
+    if total_weights == 0:
+        raise ValueError("El modelo no tiene pesos para podar.")
+    if random_repetitions < 1:
+        raise ValueError("random_repetitions debe ser >= 1.")
+    original_val_loss, original_metric = evaluate_fn(
         model,
         val_loader,
         criterion,
         device,
         task_type,
     )
-    methods = ["random", "magnitude", "disparity"]
-    disparity_scores = calculate_disparity_scores(
+    smallest_orders = build_pruning_order(
         model,
+        "smallest",
+    )
+    disparity_orders = build_pruning_order(
+        model,
+        "disparity",
         both_ends=both_ends,
     )
-    for target_pruning in pruning_percentages:
-        for method in methods:
-            repetitions = random_repetitions if method == "random" else 1
-            for _ in range(repetitions):
-                masks, _, actual_pruning = pruning(
-                    model=model,
-                    pruning_type=method,
-                    target_pruning=target_pruning,
-                    both_ends=both_ends,
-                    disparity_scores=(
-                        disparity_scores if method == "disparity" else None
-                    ),
-                )
-                pruning_index(
-                    model=model,
-                    masks=masks,
-                    val_loader=val_loader,
-                    device=device,
-                    evaluate_fn=evaluate_fn,
-                    criterion=criterion,
-                    task_type=task_type,
-                    csv_path=csv_path,
-                    pruning_type=method,
-                    target_pruning=target_pruning,
-                    actual_pruning=actual_pruning,
-                    original_val_loss=original_val_loss,
-                )
+    random_orders = [
+        [
+            torch.randperm(
+                layer.weight.numel(),
+                device=layer.weight.device,
+            )
+            for layer in layers
+        ]
+        for _ in range(random_repetitions)
+    ]
+    os.makedirs(csv_path, exist_ok=True)
+    pruning_csv = os.path.join(
+        csv_path,
+        "pruning_results.csv",
+    )
+    columns = [
+        "method",
+        "target_pruning",
+        "actual_pruning",
+        "n_removed",
+        "original_val_loss",
+        "pruned_val_loss",
+        "loss_increase",
+        "original_metric",
+        "pruned_metric",
+    ]
+    with open(
+        pruning_csv,
+        "w",
+        newline="",
+        encoding="utf-8",
+    ) as f:
+        writer = csv.DictWriter(
+            f,
+            fieldnames=columns,
+        )
+        writer.writeheader()
+        for target_pruning in pruning_percentages:
+            if not 0 <= target_pruning <= 100:
+                raise ValueError("Los porcentajes deben estar entre 0 y 100.")
+            n_remove_per_layer = [
+                round(target_pruning / 100 * layer.weight.numel()) for layer in layers
+            ]
+            n_removed = sum(n_remove_per_layer)
+            actual_pruning = 100 * n_removed / total_weights
+            for method in [
+                "smallest",
+                "random",
+                "disparity",
+            ]:
+                if method == "smallest":
+                    orders_list = [smallest_orders]
+                elif method == "disparity":
+                    orders_list = [disparity_orders]
+                else:
+                    orders_list = random_orders
+                for orders in orders_list:
+                    masks = build_pruning_masks(
+                        layers=layers,
+                        orders=orders,
+                        n_remove=n_remove_per_layer,
+                    )
+                    pruned_val_loss, pruned_metric = evaluate_pruned_model(
+                        model=model,
+                        loader=val_loader,
+                        criterion=criterion,
+                        device=device,
+                        task_type=task_type,
+                        masks=masks,
+                    )
+                    writer.writerow(
+                        {
+                            "method": method,
+                            "target_pruning": target_pruning,
+                            "actual_pruning": actual_pruning,
+                            "n_removed": n_removed,
+                            "original_val_loss": original_val_loss,
+                            "pruned_val_loss": pruned_val_loss,
+                            "loss_increase": (pruned_val_loss - original_val_loss),
+                            "original_metric": original_metric,
+                            "pruned_metric": pruned_metric,
+                        }
+                    )
 
 
 def analyze_partition(weight, epoch, thresholds, csv_path, partition_number):
