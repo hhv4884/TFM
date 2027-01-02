@@ -234,6 +234,7 @@ def load_pruning_data(csv_paths):
             df[
                 [
                     "method",
+                    "target_pruning",
                     "actual_pruning",
                     "pruned_val_loss",
                 ]
@@ -257,9 +258,9 @@ def plot_pruning(ax, csv_paths):
         method_data = data[data["method"] == method].copy()
         if method_data.empty:
             continue
-        grouped = method_data.groupby("actual_pruning")["pruned_val_loss"].agg(
-            ["mean", "std"]
-        )
+        grouped = method_data.groupby("target_pruning")["pruned_val_loss"].agg(
+    ["mean", "std"]
+)
         grouped = grouped.sort_index()
         grouped["std"] = grouped["std"].fillna(0)
         x = grouped.index.to_numpy(dtype=float)
